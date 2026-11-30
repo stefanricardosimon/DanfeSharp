@@ -8,8 +8,10 @@ using DanfeSharp.Modelo;
 namespace DanfeSharp.Blocos
 {
     /// <summary>
-    /// Quadro "Dados dos Produtos / Serviços" no leiaute da NT 2026.010: o código e a descrição dividem a mesma
-    /// coluna e os tributos (ICMS, IPI, IBS, CBS e IS) são agrupados nas colunas bases de cálculo, alíquotas e valores.
+    /// Quadro "Dados dos Produtos / Serviços".
+    /// <para>No leiaute da NT 2026.010, o código e a descrição dividem a mesma coluna e os tributos (ICMS, IPI, IBS,
+    /// CBS e IS) são agrupados nas colunas bases de cálculo, alíquotas e valores.</para>
+    /// <para>No leiaute anterior, cada campo possui a sua coluna e somente o ICMS e o IPI são apresentados.</para>
     /// </summary>
     internal class TabelaProdutosServicos : ElementoBase
     {
@@ -22,10 +24,98 @@ namespace DanfeSharp.Blocos
             ViewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
             CabecalhoBloco = new CabecalhoBloco(estilo, "DADOS DOS PRODUTOS / SERVIÇOS");
 
+            Tabela = new Tabela(Estilo);
+
+            if (ViewModel.IsLayoutAnterior)
+                MontarLayoutAnterior();
+            else
+                MontarLayoutReformaTributaria();
+        }
+
+        /// <summary>
+        /// Tabela do leiaute anterior à NT 2026.010, mantida para a reimpressão de notas antigas.
+        /// </summary>
+        private void MontarLayoutAnterior()
+        {
+            var ad = AlinhamentoHorizontal.Direita;
             var ac = AlinhamentoHorizontal.Centro;
             var ae = AlinhamentoHorizontal.Esquerda;
 
-            Tabela = new Tabela(Estilo);
+            string cabecalho4 = ViewModel.Emitente.CRT == "3" ? "O/CST" : "O/CSOSN";
+
+            if (ViewModel.IsRetrato)
+            {
+                Tabela
+                .ComColuna(8.5f, ac, "CÓDIGO", "PRODUTO")
+                .ComColuna(0, ae, "DESCRIÇÃO DO PRODUTO / SERVIÇO")
+                .ComColuna(5.6F, ac, "NCM/SH")
+                .ComColuna(3.9F, ac, cabecalho4)
+                .ComColuna(3.5F, ac, "CFOP")
+                .ComColuna(3.25F, ac, "UN")
+                .ComColuna(6F, ad, "QUANTI.")
+                .ComColuna(6F, ad, "VALOR", "UNIT.")
+                .ComColuna(6F, ad, "VALOR", "TOTAL")
+                .ComColuna(6F, ad, "B CÁLC", "ICMS")
+                .ComColuna(5, ad, "VALOR", "ICMS")
+                .ComColuna(5, ad, "VALOR", "IPI")
+                .ComColuna(3.5F, ad, "ALIQ.", "ICMS")
+                .ComColuna(3.5F, ad, "ALIQ.", "IPI");
+            }
+            else
+            {
+                Tabela
+                .ComColuna(8.1f, ac, "CÓDIGO PRODUTO")
+                .ComColuna(0, ae, "DESCRIÇÃO DO PRODUTO / SERVIÇO")
+                .ComColuna(5.5F, ac, "NCM/SH")
+                .ComColuna(3.1F, ac, cabecalho4)
+                .ComColuna(3.1F, ac, "CFOP")
+                .ComColuna(3F, ac, "UN")
+                .ComColuna(5.25F, ad, "QUANTI.")
+                .ComColuna(5.6F, ad, "VALOR UNIT.")
+                .ComColuna(5.6F, ad, "VALOR TOTAL")
+                .ComColuna(5.6F, ad, "B CÁLC ICMS")
+                .ComColuna(5.6F, ad, "VALOR ICMS")
+                .ComColuna(5.6F, ad, "VALOR IPI")
+                .ComColuna(3F, ad, "ALIQ.", "ICMS")
+                .ComColuna(3F, ad, "ALIQ.", "IPI");
+            }
+
+            Tabela.AjustarLarguraColunas();
+
+            foreach (var p in ViewModel.Produtos)
+            {
+                var linha = new List<string>
+                {
+                    p.Codigo,
+                    p.DescricaoCompleta,
+                    p.Ncm,
+                    p.OCst,
+                    p.Cfop.Formatar("N0"),
+                    //Comércio Exterior - OMA - NT 2016.001
+                    string.Equals(p.Unidade, p.UnidadeTrib) ? p.Unidade : p.Unidade + "\r\n" + p.UnidadeTrib,
+                    Equals(p.Quantidade, p.QuantidadeTrib) ? p.Quantidade.Formatar() : p.Quantidade.Formatar() + "\r\n" + p.QuantidadeTrib.Formatar(),
+                    Equals(p.ValorUnitario, p.ValorUnitarioTrib) ? p.ValorUnitario.Formatar() : p.ValorUnitario.Formatar() + "\r\n" + p.ValorUnitarioTrib.Formatar(),
+                    p.ValorTotal.Formatar(),
+                    // No leiaute anterior estes campos não eram anuláveis e a ausência era impressa como 0,00.
+                    p.BaseIcms.GetValueOrDefault().Formatar(),
+                    p.ValorIcms.GetValueOrDefault().Formatar(),
+                    p.ValorIpi.Formatar(),
+                    p.AliquotaIcms.GetValueOrDefault().Formatar(),
+                    p.AliquotaIpi.Formatar()
+                };
+
+                Tabela.AdicionarLinha(linha);
+            }
+        }
+
+        /// <summary>
+        /// Tabela do leiaute da NT 2026.010.
+        /// </summary>
+        private void MontarLayoutReformaTributaria()
+        {
+            var ac = AlinhamentoHorizontal.Centro;
+            var ae = AlinhamentoHorizontal.Esquerda;
+
             string rotuloCst = ViewModel.Emitente.CRT == "3" ? "CST" : "CSOSN";
 
             // A coluna da descrição ocupa o espaço restante.

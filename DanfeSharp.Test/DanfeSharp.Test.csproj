@@ -53,6 +53,7 @@
     <Reference Include="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="DanfeLayoutTests.cs" />
     <Compile Include="DanfeRtcTests.cs" />
     <Compile Include="DanfeXmlTests.cs" />
     <Compile Include="Extentions.cs" />

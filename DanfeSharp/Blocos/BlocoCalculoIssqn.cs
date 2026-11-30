@@ -16,7 +16,8 @@ namespace DanfeSharp.Blocos
                 .ComLargurasIguais();
         }
 
-        public override PosicaoBloco Posicao => PosicaoBloco.Topo;
+        // No leiaute anterior à NT 2026.010 o cálculo do ISSQN fica na base da página.
+        public override PosicaoBloco Posicao => ViewModel.IsLayoutAnterior ? PosicaoBloco.Base : PosicaoBloco.Topo;
         public override string Cabecalho => "CÁLCULO DO ISSQN";
     }
 }
