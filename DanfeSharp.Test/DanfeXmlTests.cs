@@ -16,10 +16,11 @@ namespace DanfeSharp.Test
                 Directory.CreateDirectory(OutputDirectory);
         }
 
-        public void TestXml(string xmlPath)
+        public void TestXml(string xmlPath, LayoutDanfe layout = LayoutDanfe.Automatico, string sufixo = null)
         {
-            var outPdfFilePath = Path.Combine(OutputDirectory, Path.GetFileNameWithoutExtension(xmlPath) + ".pdf");
+            var outPdfFilePath = Path.Combine(OutputDirectory, Path.GetFileNameWithoutExtension(xmlPath) + sufixo + ".pdf");
             var model = DanfeViewModelCreator.CriarDeArquivoXml(Path.Combine(InputXmlDirectoryPrefix, xmlPath));
+            model.Layout = layout;
             using (Danfe danfe = new Danfe(model))
             {
                 danfe.Gerar();
@@ -45,11 +46,21 @@ namespace DanfeSharp.Test
         [TestMethod]
         public void v4_QuebraLinha() => TestXml("v4.00/v4_QuebraLinha.xml");
 
+        // Os XMLs de IBS/CBS são emitidos antes da data de início do novo leiaute, por isso o leiaute é forçado.
         [TestMethod]
-        public void v4_IbsCbs() => TestXml("v4.00/v4_IbsCbs.xml");
+        public void v4_IbsCbs() => TestXml("v4.00/v4_IbsCbs.xml", LayoutDanfe.ReformaTributaria);
 
         [TestMethod]
-        public void v4_IbsCbs_Paisagem() => TestXml("v4.00/v4_IbsCbs_Paisagem.xml");
+        public void v4_IbsCbs_Paisagem() => TestXml("v4.00/v4_IbsCbs_Paisagem.xml", LayoutDanfe.ReformaTributaria);
+
+        [TestMethod]
+        public void v4_IbsCbs_LayoutAnterior() => TestXml("v4.00/v4_IbsCbs.xml", LayoutDanfe.Anterior, "_LayoutAnterior");
+
+        [TestMethod]
+        public void v4_IbsCbs_Paisagem_LayoutAnterior() => TestXml("v4.00/v4_IbsCbs_Paisagem.xml", LayoutDanfe.Anterior, "_LayoutAnterior");
+
+        [TestMethod]
+        public void v4_ComLocalEntrega_LayoutReformaTributaria() => TestXml("v4.00/v4_ComLocalEntrega.xml", LayoutDanfe.ReformaTributaria, "_LayoutReformaTributaria");
 
         [TestMethod]
         public void v5_Dados() => TestXml("v4.00/v4_Dados.xml");

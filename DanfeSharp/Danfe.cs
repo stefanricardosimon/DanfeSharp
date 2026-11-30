@@ -61,17 +61,31 @@ namespace DanfeSharp
             if (ViewModel.Duplicatas.Count > 0)
                 AdicionarBloco<BlocoDuplicataFatura>();
 
-            // NT 2026.010: os totais são divididos em três blocos e o cálculo do ISSQN passa a ficar entre eles e o transportador.
             var estiloTotais = ViewModel.Orientacao == Orientacao.Paisagem ? EstiloPadrao : CriarEstilo(4.75F);
-            AdicionarBloco<BlocoTotalProdutosNota>(estiloTotais);
-            AdicionarBloco<BlocoTotalIcmsIpi>(estiloTotais);
-            AdicionarBloco<BlocoTotalIbsCbsIs>(estiloTotais);
 
-            if (ViewModel.CalculoIssqn.Mostrar)
-                AdicionarBloco<BlocoCalculoIssqn>();
+            if (ViewModel.IsLayoutAnterior)
+            {
+                // Leiaute anterior à NT 2026.010: bloco único de cálculo do imposto e o ISSQN na base da página.
+                AdicionarBloco<BlocoCalculoImposto>(estiloTotais);
+                AdicionarBloco<BlocoTransportador>();
+                AdicionarBloco<BlocoDadosAdicionais>(CriarEstilo(tFonteCampoConteudo: 8));
 
-            AdicionarBloco<BlocoTransportador>();
-            AdicionarBloco<BlocoDadosAdicionais>(CriarEstilo(tFonteCampoConteudo: 8));
+                if (ViewModel.CalculoIssqn.Mostrar)
+                    AdicionarBloco<BlocoCalculoIssqn>();
+            }
+            else
+            {
+                // NT 2026.010: os totais são divididos em três blocos e o cálculo do ISSQN passa a ficar entre eles e o transportador.
+                AdicionarBloco<BlocoTotalProdutosNota>(estiloTotais);
+                AdicionarBloco<BlocoTotalIcmsIpi>(estiloTotais);
+                AdicionarBloco<BlocoTotalIbsCbsIs>(estiloTotais);
+
+                if (ViewModel.CalculoIssqn.Mostrar)
+                    AdicionarBloco<BlocoCalculoIssqn>();
+
+                AdicionarBloco<BlocoTransportador>();
+                AdicionarBloco<BlocoDadosAdicionais>(CriarEstilo(tFonteCampoConteudo: 8));
+            }
 
             AdicionarMetadata();
 

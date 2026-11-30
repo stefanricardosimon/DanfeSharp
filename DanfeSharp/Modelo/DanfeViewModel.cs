@@ -199,18 +199,63 @@ namespace DanfeSharp.Modelo
         #endregion
 
 
+        #region Leiaute
+
+        /// <summary>
+        /// Data padrão de início do leiaute da NT 2026.010 (01/12/2026).
+        /// </summary>
+        public static readonly DateTime DataInicioLayoutReformaTributariaPadrao = new DateTime(2026, 12, 1);
+
+        /// <summary>
+        /// Leiaute do DANFE. No modo <see cref="LayoutDanfe.Automatico"/> (padrão), notas emitidas antes de
+        /// <see cref="DataInicioLayoutReformaTributaria"/> usam o leiaute anterior, para que a reimpressão de uma nota
+        /// antiga mantenha a mesma representação de quando foi emitida.
+        /// </summary>
+        public LayoutDanfe Layout { get; set; } = LayoutDanfe.Automatico;
+
+        /// <summary>
+        /// Data de emissão (inclusive) a partir da qual o modo <see cref="LayoutDanfe.Automatico"/> usa o leiaute da
+        /// NT 2026.010. Somente a data é considerada, no fuso horário em que a nota foi emitida.
+        /// </summary>
+        public DateTime DataInicioLayoutReformaTributaria { get; set; } = DataInicioLayoutReformaTributariaPadrao;
+
+        /// <summary>
+        /// Leiaute que será efetivamente usado. Quando <see cref="Layout"/> é <see cref="LayoutDanfe.Automatico"/>,
+        /// é decidido pela <see cref="DataHoraEmissao"/>; sem data de emissão, é usado o leiaute da NT 2026.010.
+        /// </summary>
+        public LayoutDanfe LayoutEfetivo
+        {
+            get
+            {
+                if (Layout != LayoutDanfe.Automatico) return Layout;
+
+                if (DataHoraEmissao.HasValue && DataHoraEmissao.Value.Date < DataInicioLayoutReformaTributaria.Date)
+                    return LayoutDanfe.Anterior;
+
+                return LayoutDanfe.ReformaTributaria;
+            }
+        }
+
+        /// <summary>
+        /// Indica se o DANFE será gerado no leiaute anterior à NT 2026.010.
+        /// </summary>
+        public bool IsLayoutAnterior => LayoutEfetivo == LayoutDanfe.Anterior;
+
+        #endregion
+
         #region Opções de exibição
 
         /// <summary>
-        /// Exibe a linha facultativa do bloco "Total do ICMS / IPI" com o valor do FCP, FCP retido por ST,
-        /// DIFAL na UF de destino e FCP na UF de destino (somente os campos existentes no XML).
+        /// <para>Leiaute da NT 2026.010: exibe a linha facultativa do bloco "Total do ICMS / IPI" com o valor do FCP,
+        /// FCP retido por ST, DIFAL na UF de destino e FCP na UF de destino (somente os campos existentes no XML).</para>
+        /// <para>Leiaute anterior: exibe os valores do ICMS Interestadual e o Valor Total dos Tributos no bloco Cálculo do Imposto.</para>
         /// </summary>
         public bool ExibirIcmsInterestadual { get; set; } = true;
 
         /// <summary>
-        /// Sem efeito. A NT 2026.010 retirou o PIS e a COFINS do bloco de totais do DANFE.
+        /// Exibe os valores do PIS e COFINS no bloco Cálculo do Imposto. Só tem efeito no leiaute anterior, pois a
+        /// NT 2026.010 retirou o PIS e a COFINS do DANFE.
         /// </summary>
-        [Obsolete("A NT 2026.010 retirou o PIS e a COFINS do DANFE. Esta propriedade não tem mais efeito.")]
         public bool ExibirPisConfins { get; set; } = true;
 
         /// <summary>
