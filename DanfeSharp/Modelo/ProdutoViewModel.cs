@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections.Generic;
 
 namespace DanfeSharp.Modelo
 {
@@ -63,6 +64,19 @@ namespace DanfeSharp.Modelo
         /// <para>Tag vProd</para>
         /// </summary>
         public double ValorTotal { get; set; }
+
+        /// <summary>
+        /// <para>Valor unitário comercial, com IBS, CBS e IS, impresso em "VLR UNIT" (NT 2026.010 v1.10, item 4.8).</para>
+        /// <para>É calculado ao ler o XML de notas emitidas a partir de 01/03/2027. Pode ser substituído pelo preço anunciado ao
+        /// adquirente. Quando nulo, é impresso o <see cref="ValorUnitario"/>.</para>
+        /// </summary>
+        public double? ValorUnitarioComercial { get; set; }
+
+        /// <summary>
+        /// <para>Valor total comercial, com IBS, CBS e IS, impresso em "VLR TOTAL" (NT 2026.010 v1.10, item 4.9).</para>
+        /// <para>Quando nulo, é impresso o <see cref="ValorTotal"/>.</para>
+        /// </summary>
+        public double? ValorTotalComercial { get; set; }
 
         /// <summary>
         /// <para>Valor da BC do ICMS</para>
@@ -154,16 +168,39 @@ namespace DanfeSharp.Modelo
         public double? BaseIs { get; set; }
 
         /// <summary>
-        /// <para>Alíquota do Imposto Seletivo</para>
+        /// <para>Alíquota percentual (ad valorem) do Imposto Seletivo</para>
         /// <para>Tag pIS (UB06)</para>
         /// </summary>
         public double? AliquotaIs { get; set; }
+
+        /// <summary>
+        /// <para>Alíquota específica (ad rem) do Imposto Seletivo, em R$ por unidade tributável</para>
+        /// <para>Tag adRemIS (UB07)</para>
+        /// </summary>
+        public double? AliquotaEspecificaIs { get; set; }
+
+        /// <summary>
+        /// <para>Quantidade tributável do Imposto Seletivo, base da alíquota específica</para>
+        /// <para>Tag qTrib do grupo do IS (UB10)</para>
+        /// </summary>
+        public double? QuantidadeIs { get; set; }
+
+        /// <summary>
+        /// <para>Unidade tributável do Imposto Seletivo</para>
+        /// <para>Tag uTrib do grupo do IS (UB09)</para>
+        /// </summary>
+        public string UnidadeIs { get; set; }
 
         /// <summary>
         /// <para>Valor do Imposto Seletivo</para>
         /// <para>Tag vIS (UB11)</para>
         /// </summary>
         public double? ValorIs { get; set; }
+
+        /// <summary>
+        /// Tributação monofásica do IBS e da CBS (grupo gIBSCBSMono, UB84). Vazia quando não informada.
+        /// </summary>
+        public List<TributacaoMonofasicaViewModel> TributacaoMonofasica { get; set; } = new List<TributacaoMonofasicaViewModel>();
 
         #endregion
 

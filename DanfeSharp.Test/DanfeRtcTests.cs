@@ -51,6 +51,63 @@ namespace DanfeSharp.Test
             Assert.AreEqual(2.50, p.ValorIs);
         }
 
+        private const string IsLeiauteAnterior = "<vBCIS>100.00</vBCIS><pIS>2.50</pIS><vIS>2.50</vIS>";
+
+        /// <summary>
+        /// Carrega o XML base trocando os valores do Imposto Seletivo do item 3.
+        /// </summary>
+        private static DanfeViewModel CarregarComIs(string valores)
+        {
+            var xml = File.ReadAllText(Path.Combine(PastaXml, "v4_IbsCbs.xml"));
+            StringAssert.Contains(xml, IsLeiauteAnterior);
+            return DanfeViewModelCreator.CriarDeStringXml(xml.Replace(IsLeiauteAnterior, valores));
+        }
+
+        [TestMethod]
+        public void Item_ComImpostoSeletivo_GrupoGIS()
+        {
+            // NT 2026.013: os valores passaram para o grupo gIS.
+            var p = CarregarComIs($"<gIS>{IsLeiauteAnterior}</gIS>").Produtos[2];
+
+            Assert.AreEqual(100.00, p.BaseIs);
+            Assert.AreEqual(2.50, p.AliquotaIs);
+            Assert.AreEqual(2.50, p.ValorIs);
+            Assert.IsNull(p.AliquotaEspecificaIs);
+            Assert.IsNull(p.QuantidadeIs);
+        }
+
+        [DataTestMethod]
+        [DataRow("<gIS>", "adRemIS", "</gIS>")]
+        [DataRow("", "adRemIS", "")]
+        [DataRow("", "pISEspec", "")]
+        public void Item_ComImpostoSeletivo_AliquotaPorUnidade(string abre, string tag, string fecha)
+        {
+            var m = CarregarComIs($"{abre}<vBCIS>100.00</vBCIS><pIS>2.50</pIS><{tag}>1.5000</{tag}><uTrib>20UN</uTrib><qTrib>20.0000</qTrib><vIS>32.50</vIS>{fecha}");
+            var p = m.Produtos[2];
+
+            Assert.AreEqual(100.00, p.BaseIs);
+            Assert.AreEqual(2.50, p.AliquotaIs);
+            Assert.AreEqual(1.50, p.AliquotaEspecificaIs);
+            Assert.AreEqual(20.00, p.QuantidadeIs);
+            Assert.AreEqual("20UN", p.UnidadeIs);
+            Assert.AreEqual(32.50, p.ValorIs);
+
+            // A unidade tributável do IS não se confunde com a do produto.
+            Assert.AreEqual("UN", p.UnidadeTrib);
+            Assert.AreEqual(1.00, p.QuantidadeTrib);
+        }
+
+        [TestMethod]
+        public void Item_ComImpostoSeletivo_SomenteCst_PermaneceNulo()
+        {
+            // O grupo gIS é opcional: há CST que não exige valores.
+            var p = CarregarComIs(string.Empty).Produtos[2];
+
+            Assert.IsNull(p.BaseIs);
+            Assert.IsNull(p.AliquotaIs);
+            Assert.IsNull(p.ValorIs);
+        }
+
         [TestMethod]
         public void Item_SemGruposDaReformaTributaria_PermaneceNulo()
         {

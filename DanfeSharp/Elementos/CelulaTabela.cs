@@ -105,6 +105,11 @@ namespace DanfeSharp
         private readonly List<string[]> _Linhas = new List<string[]>();
 
         /// <summary>
+        /// Linhas da célula, em sequências de rótulo e valor.
+        /// </summary>
+        internal IReadOnlyList<string[]> Linhas => _Linhas;
+
+        /// <summary>
         /// Adiciona uma linha com um par rótulo/valor. A linha é ignorada quando o valor é nulo.
         /// </summary>
         public CelulaPares AdicionarLinha(string rotulo, string valor)

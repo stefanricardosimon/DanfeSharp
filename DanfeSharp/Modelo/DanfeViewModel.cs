@@ -285,6 +285,88 @@ namespace DanfeSharp.Modelo
 
         #endregion
 
+        #region Formato e DANFE Simplificado
+
+        /// <summary>
+        /// <para>Formato do documento auxiliar gerado por <see cref="Danfe"/>. Ao ler o XML, é definido pelo tpImp;
+        /// num modelo montado à mão, o padrão é <see cref="FormatoDanfe.Normal"/>.</para>
+        /// <para>Pode ser alterado antes da geração para forçar outro formato. As notas técnicas não preveem a
+        /// impressão num formato diferente do declarado no tpImp: a responsabilidade fiscal é de quem altera.</para>
+        /// </summary>
+        public FormatoDanfe Formato { get; set; } = FormatoDanfe.Normal;
+
+        /// <summary>
+        /// <para>Modelo do documento fiscal: 55 = NF-e; 65 = NFC-e. Nulo num modelo montado à mão.</para>
+        /// <para>Tag mod</para>
+        /// </summary>
+        public int? ModeloDocumento { get; set; }
+
+        /// <summary>
+        /// <para>Tipo de impressão declarado na NF-e, apenas informativo (o que vale para a geração é <see cref="Formato"/>)</para>
+        /// <para>Tag tpImp</para>
+        /// </summary>
+        public int? TipoImpressao { get; set; }
+
+        /// <summary>
+        /// <para>Indicador de presença do comprador no momento da operação</para>
+        /// <para>Tag indPres</para>
+        /// </summary>
+        public int? IndicadorPresenca { get; set; }
+
+        /// <summary>
+        /// <para>Número do protocolo de autorização de uso</para>
+        /// <para>Tag nProt</para>
+        /// </summary>
+        public string ProtocoloNumero { get; set; }
+
+        /// <summary>
+        /// <para>Data e hora da autorização de uso, no horário local da SEFAZ autorizadora</para>
+        /// <para>Tag dhRecbto</para>
+        /// </summary>
+        public DateTime? ProtocoloDataHora { get; set; }
+
+        /// <summary>
+        /// Indica se a nota possui protocolo de autorização de uso.
+        /// </summary>
+        public bool PossuiProtocoloAutorizacao => !string.IsNullOrWhiteSpace(ProtocoloNumero) || !string.IsNullOrWhiteSpace(ProtocoloAutorizacao);
+
+        /// <summary>
+        /// Mensagens da SEFAZ para o emissor retornadas no protocolo (tags cMsg e xMsg).
+        /// </summary>
+        public List<MensagemSefazViewModel> MensagensSefaz { get; set; }
+
+        /// <summary>
+        /// Formas de pagamento (grupo detPag).
+        /// </summary>
+        public List<PagamentoViewModel> Pagamentos { get; set; }
+
+        /// <summary>
+        /// <para>Valor do troco</para>
+        /// <para>Tag vTroco</para>
+        /// </summary>
+        public double? ValorTroco { get; set; }
+
+        /// <summary>
+        /// <para>Texto do QR Code</para>
+        /// <para>Tag qrCode</para>
+        /// </summary>
+        public string QrCode { get; set; }
+
+        /// <summary>
+        /// <para>URL de consulta da NF-e pela chave de acesso</para>
+        /// <para>Tag urlChave</para>
+        /// </summary>
+        public string UrlConsultaChave { get; set; }
+
+        /// <summary>
+        /// Indica se a nota foi emitida em contingência off-line (tpEmis = 9) e ainda não possui protocolo de
+        /// autorização. Nesse caso o DANFE Simplificado Tipo 2 imprime o aviso "EMITIDA EM CONTINGÊNCIA" e a via do
+        /// estabelecimento (NT 2026.003, item 3.1.9).
+        /// </summary>
+        public bool IsContingenciaOfflinePendente => TipoEmissao == FormaEmissao.ContingenciaOffLineNFCe && !PossuiProtocoloAutorizacao;
+
+        #endregion
+
         public DanfeViewModel ()
 	    {
             QuantidadeCanhotos = 1;
@@ -298,6 +380,8 @@ namespace DanfeSharp.Modelo
             Transportadora = new TransportadoraViewModel();
             CalculoIssqn = new CalculoIssqnViewModel();
             NotasFiscaisReferenciadas = new List<string>();
+            MensagensSefaz = new List<MensagemSefazViewModel>();
+            Pagamentos = new List<PagamentoViewModel>();
         }
 
         
@@ -322,11 +406,16 @@ namespace DanfeSharp.Modelo
             return DanfeViewModelCreator.CreateFromXmlString(xml);
         }
 
+        /// <summary>
+        /// Valor total da nota impresso no DANFE normal: com IBS, CBS e IS no leiaute da NT 2026.010 (item 4.11), vNF no anterior.
+        /// </summary>
+        internal double ValorTotalNotaImpresso => IsLayoutAnterior ? CalculoImposto.ValorTotalNota : CalculoImposto.ValorFinalNota;
+
         public virtual string TextoRecebimento
         {
             get
             {
-                return $"Recebemos de {Emitente.RazaoSocial} os produtos e/ou serviços constantes na Nota Fiscal Eletrônica indicada {(Orientacao == Orientacao.Retrato ? "abaixo" : "ao lado" )}. Emissão: {DataHoraEmissao.Formatar()} Valor Total: R$ {CalculoImposto.ValorTotalNota.Formatar()} Destinatário: {Destinatario.RazaoSocial}";
+                return $"Recebemos de {Emitente.RazaoSocial} os produtos e/ou serviços constantes na Nota Fiscal Eletrônica indicada {(Orientacao == Orientacao.Retrato ? "abaixo" : "ao lado" )}. Emissão: {DataHoraEmissao.Formatar()} Valor Total: R$ {ValorTotalNotaImpresso.Formatar()} Destinatário: {Destinatario.RazaoSocial}";
             }
         }
 
@@ -397,8 +486,7 @@ namespace DanfeSharp.Modelo
 
             #region NT 2013.003 Lei da Transparência
 
-            if (CalculoImposto.ValorAproximadoTributos.HasValue && (string.IsNullOrEmpty(InformacoesComplementares) ||
-               !Regex.IsMatch(InformacoesComplementares, @"((valor|vlr?\.?)\s+(aprox\.?|aproximado)\s+(dos\s+)?(trib\.?|tributos))|((trib\.?|tributos)\s+(aprox\.?|aproximado))", RegexOptions.IgnoreCase)))
+            if (DeveImprimirValorAproximadoTributos)
             {
                 if (sb.Length > 0) sb.Append("\r\n");
                 sb.Append("Valor Aproximado dos Tributos: ");
@@ -407,9 +495,28 @@ namespace DanfeSharp.Modelo
 
             #endregion
 
+            // Manual de Contingência da NF-e: texto obrigatório no DANFE emitido em contingência EPEC.
+            if (TipoEmissao == FormaEmissao.ContingenciaDPEC && (InformacoesComplementares ?? "").IndexOf("EPEC", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                if (sb.Length > 0) sb.Append("\r\n");
+                sb.Append(TextoContingenciaEpec);
+            }
 
             return sb.ToString();
         }
+
+        /// <summary>
+        /// Indica se o valor aproximado dos tributos (Lei 12.741/2012) deve ser impresso: existe o valor e as informações
+        /// complementares ainda não o trazem.
+        /// </summary>
+        internal bool DeveImprimirValorAproximadoTributos =>
+            CalculoImposto.ValorAproximadoTributos.HasValue && (string.IsNullOrEmpty(InformacoesComplementares) ||
+            !Regex.IsMatch(InformacoesComplementares, @"((valor|vlr?\.?)\s+(aprox\.?|aproximado)\s+(dos\s+)?(trib\.?|tributos))|((trib\.?|tributos)\s+(aprox\.?|aproximado))|(tributos\s+totais)|(12\.?741)", RegexOptions.IgnoreCase));
+
+        /// <summary>
+        /// Texto impresso no DANFE emitido em contingência EPEC (tpEmis = 4).
+        /// </summary>
+        public const string TextoContingenciaEpec = "DANFE impresso em contingência - EPEC regularmente recebida pela Receita Federal do Brasil";
 
         public bool IsRetrato => Orientacao == Orientacao.Retrato;
         public bool IsPaisagem => Orientacao == Orientacao.Paisagem;

@@ -54,11 +54,54 @@ namespace DanfeSharp.Esquemas.NFe
         public DateTimeOffsetIso8601 dhRecbto { get; set; }
 
         public string nProt { get; set; }
+
+        /// <summary>
+        /// Digest Value da NF-e processada.
+        /// </summary>
+        public string digVal { get; set; }
+
         public int cStat { get; set; }
         public string xMotivo { get; set; }
 
+        /// <summary>
+        /// Elementos do infProt sem mapeamento próprio. Inclui a sequência PR13 (cMsg e xMsg) com as mensagens da
+        /// SEFAZ para o emissor (NT 2018.005 e NT 2026.002), mantida aqui para preservar a ordem dos pares.
+        /// Use <see cref="ObterMensagens"/> para lê-las.
+        /// </summary>
+        [XmlAnyElement]
+        public List<XmlElement> DemaisElementos { get; set; }
+
+        /// <summary>
+        /// Lê as mensagens da SEFAZ (sequência PR13) na ordem do XML. O cMsg é opcional e o xMsg obrigatório.
+        /// </summary>
+        public List<KeyValuePair<string, string>> ObterMensagens()
+        {
+            var mensagens = new List<KeyValuePair<string, string>>();
+            string codigo = null;
+
+            foreach (var e in DemaisElementos)
+            {
+                if (e.LocalName == "cMsg")
+                {
+                    codigo = e.InnerText;
+                }
+                else if (e.LocalName == "xMsg")
+                {
+                    mensagens.Add(new KeyValuePair<string, string>(codigo, e.InnerText));
+                    codigo = null;
+                }
+            }
+
+            return mensagens;
+        }
+
         [XmlAttribute(DataType = "ID")]
         public string Id { get; set; }
+
+        public InfProt()
+        {
+            DemaisElementos = new List<XmlElement>();
+        }
     }
 
 
@@ -82,6 +125,91 @@ namespace DanfeSharp.Esquemas.NFe
     public class NFe
     {
         public InfNFe infNFe { get; set; }
+
+        /// <summary>
+        /// Informações suplementares da NF-e (QR Code e URL de consulta pela chave de acesso).
+        /// </summary>
+        public InfNFeSupl infNFeSupl { get; set; }
+    }
+
+    /// <summary>
+    /// Informações suplementares da Nota Fiscal (grupo ZX01), usadas pelo DANFE NFC-e e pelo DANFE Simplificado Tipo 2.
+    /// </summary>
+    [Serializable]
+    [XmlType(AnonymousType = true, Namespace = Namespaces.NFe)]
+    public class InfNFeSupl
+    {
+        /// <summary>
+        /// Texto com o QR Code impresso no documento auxiliar (ZX02).
+        /// </summary>
+        public string qrCode { get; set; }
+
+        /// <summary>
+        /// URL de consulta pela chave de acesso (ZX03).
+        /// </summary>
+        public string urlChave { get; set; }
+    }
+
+    /// <summary>
+    /// Grupo de informações de pagamento (YA01).
+    /// </summary>
+    [Serializable]
+    [XmlType(AnonymousType = true, Namespace = Namespaces.NFe)]
+    public class Pagamento
+    {
+        /// <summary>
+        /// Detalhamento do pagamento (leiaute 4.00).
+        /// </summary>
+        [XmlElement("detPag")]
+        public List<DetalhePagamento> detPag { get; set; }
+
+        /// <summary>
+        /// Valor do troco (YA09).
+        /// </summary>
+        public double? vTroco { get; set; }
+
+        /// <summary>
+        /// Meio de pagamento no leiaute 3.10, em que o grupo pag não possui o detPag.
+        /// </summary>
+        public string tPag { get; set; }
+
+        /// <summary>
+        /// Valor do pagamento no leiaute 3.10, em que o grupo pag não possui o detPag.
+        /// </summary>
+        public double? vPag { get; set; }
+
+        public Pagamento()
+        {
+            detPag = new List<DetalhePagamento>();
+        }
+    }
+
+    /// <summary>
+    /// Detalhamento do pagamento (YA01a).
+    /// </summary>
+    [Serializable]
+    [XmlType(AnonymousType = true, Namespace = Namespaces.NFe)]
+    public class DetalhePagamento
+    {
+        /// <summary>
+        /// Indicador da forma de pagamento: 0 = à vista; 1 = a prazo.
+        /// </summary>
+        public string indPag { get; set; }
+
+        /// <summary>
+        /// Meio de pagamento (YA02).
+        /// </summary>
+        public string tPag { get; set; }
+
+        /// <summary>
+        /// Descrição do meio de pagamento, informada quando tPag = 99 (YA02a).
+        /// </summary>
+        public string xPag { get; set; }
+
+        /// <summary>
+        /// Valor do pagamento (YA03).
+        /// </summary>
+        public double vPag { get; set; }
     }
 
 
@@ -175,6 +303,11 @@ namespace DanfeSharp.Esquemas.NFe
     public partial class Destinatario : Empresa
     {
         public string ISUF { get; set; }
+
+        /// <summary>
+        /// Identificação do destinatário no caso de comprador estrangeiro.
+        /// </summary>
+        public string idEstrangeiro { get; set; }
         //public string email;
 
         [XmlElement("enderDest")]
@@ -224,6 +357,12 @@ namespace DanfeSharp.Esquemas.NFe
         public string vSeg { get; set; }
         public string vDesc { get; set; }
         public string vOutro { get; set; }
+
+        /// <summary>
+        /// Indica se o valor do item compõe o total da NF-e: 0 = não compõe; 1 = compõe (I17b).
+        /// </summary>
+        public string indTot { get; set; }
+
         public string xPed { get; set; }
         public string nItemPed { get; set; }
         public string nFCI { get; set; }
@@ -333,16 +472,50 @@ namespace DanfeSharp.Esquemas.NFe
     }
 
     /// <summary>
-    /// Imposto Seletivo do item (UB01). NT 2025.002
+    /// Imposto Seletivo do item (UB01). A NT 2026.013 moveu os valores para o grupo gIS (UB04); no leiaute da
+    /// NT 2025.002 eles ficavam diretamente no grupo IS. Os dois são lidos, veja <see cref="Valores"/>.
     /// </summary>
     [Serializable]
-    [XmlType(AnonymousType = true, Namespace = Namespaces.NFe)]
-    public partial class ImpostoSeletivo
+    [XmlType(Namespace = Namespaces.NFe)]
+    public partial class ImpostoSeletivo : ValoresImpostoSeletivo
     {
         public string CSTIS { get; set; }
         public string cClassTribIS { get; set; }
+        public ValoresImpostoSeletivo gIS { get; set; }
+
+        /// <summary>
+        /// Valores do imposto, do grupo gIS quando informado ou do leiaute anterior.
+        /// </summary>
+        [XmlIgnore]
+        public ValoresImpostoSeletivo Valores => gIS ?? this;
+    }
+
+    /// <summary>
+    /// Base, alíquotas e valor do Imposto Seletivo (UB05 a UB11).
+    /// </summary>
+    [Serializable]
+    [XmlType(Namespace = Namespaces.NFe)]
+    public partial class ValoresImpostoSeletivo
+    {
         public double? vBCIS { get; set; }
+
+        /// <summary>
+        /// Alíquota ad valorem, em percentual (UB06).
+        /// </summary>
         public double? pIS { get; set; }
+
+        /// <summary>
+        /// Alíquota específica por unidade de medida (UB07).
+        /// </summary>
+        public double? adRemIS { get; set; }
+
+        /// <summary>
+        /// Nome anterior da tag adRemIS (UB07).
+        /// </summary>
+        public double? pISEspec { get; set; }
+
+        public string uTrib { get; set; }
+        public double? qTrib { get; set; }
         public double? vIS { get; set; }
     }
 
@@ -356,6 +529,95 @@ namespace DanfeSharp.Esquemas.NFe
         public string CST { get; set; }
         public string cClassTrib { get; set; }
         public GrupoIBSCBS gIBSCBS { get; set; }
+
+        /// <summary>
+        /// Tributação monofásica (UB84).
+        /// </summary>
+        public GrupoIBSCBSMono gIBSCBSMono { get; set; }
+    }
+
+    /// <summary>
+    /// IBS e CBS do item em operações com tributação monofásica (UB84). A NT 2025.002 passou a separar os tributos e as
+    /// modalidades ad rem e ad valorem em grupos próprios; antes, um único grupo ad rem reunia o IBS e a CBS, com
+    /// gMonoPadrao e gMonoReten diretamente aqui. Os dois leiautes são lidos.
+    /// </summary>
+    [Serializable]
+    [XmlType(Namespace = Namespaces.NFe)]
+    public partial class GrupoIBSCBSMono : GrupoMonofasia
+    {
+        public GrupoMonofasia gIBSMonoAdRem { get; set; }
+        public GrupoMonofasia gIBSMonoAdValorem { get; set; }
+        public GrupoMonofasia gCBSMonoAdRem { get; set; }
+        public GrupoMonofasia gCBSMonoAdValorem { get; set; }
+
+        /// <summary>
+        /// Total do IBS monofásico do item (UB105a): próprio mais o sujeito a retenção.
+        /// </summary>
+        public double? vTotIBSMonoItem { get; set; }
+
+        /// <summary>
+        /// Total da CBS monofásica do item (UB105b): própria mais a sujeita a retenção.
+        /// </summary>
+        public double? vTotCBSMonoItem { get; set; }
+    }
+
+    [Serializable]
+    [XmlType(Namespace = Namespaces.NFe)]
+    public partial class GrupoMonofasia
+    {
+        public MonofasiaPadrao gMonoPadrao { get; set; }
+        public MonofasiaRetencao gMonoReten { get; set; }
+        public MonofasiaRetidaAnteriormente gMonoRet { get; set; }
+    }
+
+    /// <summary>
+    /// Tributação monofásica padrão. Na modalidade ad rem a base é a quantidade (qBCMono); na ad valorem, o valor (vBCMono).
+    /// </summary>
+    [Serializable]
+    [XmlType(AnonymousType = true, Namespace = Namespaces.NFe)]
+    public partial class MonofasiaPadrao
+    {
+        public double? qBCMono { get; set; }
+        public double? vBCMono { get; set; }
+        public double? adRemIBS { get; set; }
+        public double? adRemCBS { get; set; }
+        public double? pAliqMonoUF { get; set; }
+        public double? vIBSMonoUF { get; set; }
+        public double? pAliqMonoMun { get; set; }
+        public double? vIBSMonoMun { get; set; }
+        public double? pAliqMonoCBS { get; set; }
+        public double? vIBSMono { get; set; }
+        public double? vCBSMono { get; set; }
+    }
+
+    /// <summary>
+    /// Tributação monofásica sujeita a retenção.
+    /// </summary>
+    [Serializable]
+    [XmlType(AnonymousType = true, Namespace = Namespaces.NFe)]
+    public partial class MonofasiaRetencao
+    {
+        public double? qBCMonoReten { get; set; }
+        public double? vBCMonoReten { get; set; }
+        public double? adRemIBSReten { get; set; }
+        public double? adRemCBSReten { get; set; }
+        public double? pAliqMonoReten { get; set; }
+        public double? vIBSMonoReten { get; set; }
+        public double? vCBSMonoReten { get; set; }
+    }
+
+    /// <summary>
+    /// Tributação monofásica retida anteriormente. O imposto já foi recolhido e não compõe o total do item.
+    /// </summary>
+    [Serializable]
+    [XmlType(AnonymousType = true, Namespace = Namespaces.NFe)]
+    public partial class MonofasiaRetidaAnteriormente
+    {
+        public double? qBCMonoRet { get; set; }
+        public double? adRemIBSRet { get; set; }
+        public double? adRemCBSRet { get; set; }
+        public double? vIBSMonoRet { get; set; }
+        public double? vCBSMonoRet { get; set; }
     }
 
     [Serializable]
@@ -721,6 +983,11 @@ namespace DanfeSharp.Esquemas.NFe
         public ISSQNTotal ISSQNtot { get; set; }
         public ISTotal ISTot { get; set; }
         public IBSCBSTotal IBSCBSTot { get; set; }
+
+        /// <summary>
+        /// Valor total da NF-e com IBS, CBS e IS (W60).
+        /// </summary>
+        public double? vNFTot { get; set; }
     }
 
 
@@ -842,6 +1109,13 @@ namespace DanfeSharp.Esquemas.NFe
         public Total total { get; set; }
         public Transporte transp { get; set; }
         public Cobranca cobr { get; set; }
+
+        /// <summary>
+        /// Informações de pagamento. No leiaute 4.00 há um único grupo com vários detPag; no 3.10 o grupo se repete.
+        /// </summary>
+        [XmlElement("pag")]
+        public List<Pagamento> pag { get; set; }
+
         public InfAdic infAdic { get; set; }
         [XmlAttribute]
         public string versao { get; set; }
@@ -857,6 +1131,7 @@ namespace DanfeSharp.Esquemas.NFe
         public InfNFe()
         {
             det = new List<Detalhe>();
+            pag = new List<Pagamento>();
         }
 
         [XmlIgnore]
@@ -973,9 +1248,31 @@ namespace DanfeSharp.Esquemas.NFe
         public Tipo tpNF { get; set; }
 
         /// <summary>
-        /// Tipo de Impressao
+        /// Identificador de local de destino da operação: 1 = interna; 2 = interestadual; 3 = com exterior.
         /// </summary>
-        public int tpImp { get; set; } 
+        public int? idDest { get; set; }
+
+        /// <summary>
+        /// Tipo de Impressao (B21): 0 = sem DANFE; 1 = normal retrato; 2 = normal paisagem; 3 = simplificado;
+        /// 4 e 5 = DANFE NFC-e; 6 = DANFE Simplificado Tipo 2.
+        /// </summary>
+        public int tpImp { get; set; }
+
+        /// <summary>
+        /// Finalidade de emissão da NF-e: 1 = normal; 2 = complementar; 3 = ajuste; 4 = devolução.
+        /// </summary>
+        public int? finNFe { get; set; }
+
+        /// <summary>
+        /// Indica operação com consumidor final: 0 = normal; 1 = consumidor final.
+        /// </summary>
+        public int? indFinal { get; set; }
+
+        /// <summary>
+        /// Indicador de presença do comprador no momento da operação (B25b). O valor 4 indica operação não
+        /// presencial com NFC-e ou NF-e com DANFE Simplificado Tipo 2, com entrega.
+        /// </summary>
+        public int? indPres { get; set; }
 
         /// <summary>
         /// Forma de emissão da NF-e

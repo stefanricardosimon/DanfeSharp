@@ -3,7 +3,8 @@
 namespace DanfeSharp.Blocos
 {
     /// <summary>
-    /// Bloco "Total dos produtos e total da nota" (NT 2026.010).
+    /// Bloco "Total dos produtos e total da nota" (NT 2026.010). Imprime os valores comerciais, com IBS, CBS e IS, quando
+    /// existirem (itens 4.10 e 4.11).
     /// </summary>
     internal class BlocoTotalProdutosNota : BlocoBase
     {
@@ -12,15 +13,15 @@ namespace DanfeSharp.Blocos
             var m = ViewModel.CalculoImposto;
 
             AdicionarLinhaCampos()
-            .ComCampoNumerico("Valor total dos produtos", m.ValorTotalProdutos)
-            .ComCampoNumerico("Valor do frete", m.ValorFrete)
-            .ComCampoNumerico("Valor do seguro", m.ValorSeguro)
-            .ComCampoNumerico("Desconto", m.Desconto)
-            .ComCampoNumerico("Outras despesas", m.OutrasDespesas)
+            .ComCampoNumerico("Valor total dos produtos", m.ValorTotalProdutosComercial ?? m.ValorTotalProdutos)
+            .ComCampoNumerico("Valor do frete", m.ValorFreteComercial ?? m.ValorFrete)
+            .ComCampoNumerico("Valor do seguro", m.ValorSeguroComercial ?? m.ValorSeguro)
+            .ComCampoNumerico("Desconto", m.DescontoComercial ?? m.Desconto)
+            .ComCampoNumerico("Outras despesas", m.OutrasDespesasComercial ?? m.OutrasDespesas)
             .ComLargurasIguais();
 
             AdicionarLinhaCampos()
-            .ComCampoNumerico("Valor total da nota", m.ValorTotalNota)
+            .ComCampoNumerico("Valor total da nota", ViewModel.ValorTotalNotaImpresso)
             .ComLargurasIguais();
         }
 
