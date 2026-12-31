@@ -69,7 +69,7 @@ namespace DanfeSharp.Simplificado
             if (_Opcoes.ExibirValorTotalEtiqueta)
             {
                 Separador();
-                itens.Add(LinhaValor("VALOR TOTAL DA NOTA R$", Moeda(_Model.CalculoImposto.ValorFinalNota), _Rotulo, _ValorDestaque));
+                itens.Add(LinhaValor("VALOR TOTAL DA NOTA R$", Moeda(_Model.CalculoImposto.ValorTotalNota), _Rotulo, _ValorDestaque));
             }
 
             if (_Opcoes.ExibirItensEtiqueta && _Model.Produtos.Count > 0)
@@ -79,7 +79,7 @@ namespace DanfeSharp.Simplificado
                 itens.Add(CabecalhoItens(_ItemNegrito));
                 itens.Add(new EspacoLayout(0.5F));
                 // A Etiqueta não discrimina os tributos: os itens levam o preço com tributos, para fechar com o total.
-                foreach (var p in _Model.Produtos) itens.Add(Item(p, _Item, true));
+                foreach (var p in _Model.Produtos) itens.Add(Item(p, _Item));
             }
 
             if (_Model.TipoAmbiente == 2)

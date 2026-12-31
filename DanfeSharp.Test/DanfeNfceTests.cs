@@ -46,11 +46,6 @@ namespace DanfeSharp.Test
             return Trocar(xml, "</infNFe>", "</infNFe>" + Suplementares);
         }
 
-        /// <summary>
-        /// Emitida em 2027 (por padrão, em março, já com cobrança), com os tributos (4,90) somados ao vNFTot.
-        /// </summary>
-        private static string Nfce2027(string mes = "03") => Nfce().Replace("2026-08-10T", $"2027-{mes}-10T").Replace("<vNFTot>395.00</vNFTot>", "<vNFTot>399.90</vNFTot>");
-
         private static string SemProtocolo(string xml) => Regex.Match(xml, @"<NFe[\s>].*</NFe>", RegexOptions.Singleline).Value;
 
         private static DanfeViewModel Ler(string xml) => DanfeViewModelCreator.CriarDeStringXml(xml);
@@ -135,25 +130,18 @@ namespace DanfeSharp.Test
             StringAssert.Contains(texto, "Protocolo de autorização:");
         }
 
-        [TestMethod]
-        public void Emitida2027_PrecoDeGondolaFechaComValorAPagar()
+        /// <summary>
+        /// Os tributos são só informativos em qualquer data, mesmo que o vNFTot os inclua.
+        /// </summary>
+        [DataTestMethod]
+        [DataRow("2027-02-28")]
+        [DataRow("2027-03-01")]
+        public void Emitida2027_NaoSomaTributos(string data)
         {
-            var m = Ler(Nfce2027());
-            var texto = Imprimir(m).Single();
+            var xml = Nfce().Replace("2026-08-10T", data + "T").Replace("<vNFTot>395.00</vNFTot>", "<vNFTot>399.90</vNFTot>");
+            var texto = Imprimir(Ler(xml)).Single();
 
-            // Item 1: 100,00 com desconto de 5,00 e 1,00 de tributos: 101,05 - 5,05 = 96,00. 404,95 - 5,05 = 399,90.
-            // Preço unitário com 3 casas, porque 2 x 50,53 daria 101,06.
-            StringAssert.Contains(texto, "x 50,525 101,05");
-            StringAssert.Contains(texto, "TRIBUTOS MERAMENTE INFORMATIVOS (Já incluídos no valor a pagar)");
-            StringAssert.Contains(texto, "Valor total R$ 404,95 Desconto R$ 5,05 Valor a Pagar R$ 399,90");
-            Assert.IsFalse(texto.Contains("(+)"));
-        }
-
-        [TestMethod]
-        public void EmitidaAntesDaCobranca_NaoSomaTributos()
-        {
-            var texto = Imprimir(Ler(Nfce2027("02"))).Single();
-
+            StringAssert.Contains(texto, "x 50,00 100,00");
             StringAssert.Contains(texto, "Valor total R$ 400,00 Desconto R$ 5,00 Valor a Pagar R$ 395,00");
             StringAssert.Contains(texto, "TRIBUTOS MERAMENTE INFORMATIVOS (não compõem o valor a pagar)");
         }
@@ -164,7 +152,6 @@ namespace DanfeSharp.Test
             var m = Ler(Nfce());
             m.CalculoImposto.Desconto = 0;
             m.CalculoImposto.ValorTotalNota = 400;
-            m.CalculoImposto.ValorTotalNotaComTributos = 400;
 
             StringAssert.Contains(Imprimir(m).Single(), "Valor total R$ 400,00 Valor a Pagar R$ 400,00");
         }

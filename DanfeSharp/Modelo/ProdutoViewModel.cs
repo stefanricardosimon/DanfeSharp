@@ -66,19 +66,6 @@ namespace DanfeSharp.Modelo
         public double ValorTotal { get; set; }
 
         /// <summary>
-        /// <para>Valor unitário comercial, com IBS, CBS e IS, impresso em "VLR UNIT" (NT 2026.010 v1.10, item 4.8).</para>
-        /// <para>É calculado ao ler o XML de notas emitidas a partir de 01/03/2027. Pode ser substituído pelo preço anunciado ao
-        /// adquirente. Quando nulo, é impresso o <see cref="ValorUnitario"/>.</para>
-        /// </summary>
-        public double? ValorUnitarioComercial { get; set; }
-
-        /// <summary>
-        /// <para>Valor total comercial, com IBS, CBS e IS, impresso em "VLR TOTAL" (NT 2026.010 v1.10, item 4.9).</para>
-        /// <para>Quando nulo, é impresso o <see cref="ValorTotal"/>.</para>
-        /// </summary>
-        public double? ValorTotalComercial { get; set; }
-
-        /// <summary>
         /// <para>Valor da BC do ICMS</para>
         /// <para>Tag vBC</para>
         /// </summary>

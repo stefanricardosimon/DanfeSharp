@@ -104,21 +104,17 @@ namespace DanfeSharp.Simplificado
         /// <summary>
         /// Um item da nota: código e descrição na primeira linha; quantidade, unidade, valor unitário e valor total na segunda.
         /// </summary>
-        /// <param name="comTributos">Imprime o preço com IBS, CBS e IS, quando existir, em vez do vUnCom e do vProd.</param>
-        public static ItemLayout Item(ProdutoViewModel p, Fonte fonte, bool comTributos)
+        public static ItemLayout Item(ProdutoViewModel p, Fonte fonte)
         {
-            double unitario = comTributos ? p.ValorUnitarioComercial ?? p.ValorUnitario : p.ValorUnitario;
-            double total = comTributos ? p.ValorTotalComercial ?? p.ValorTotal : p.ValorTotal;
-
             var descricao = string.IsNullOrWhiteSpace(p.Codigo) ? p.Descricao : $"{p.Codigo.Trim()}  {p.Descricao}";
-            var detalhe = $"{Quantidade(p.Quantidade)}  {p.Unidade?.Trim()}  x  {ValorUnitario(unitario)}";
+            var detalhe = $"{Quantidade(p.Quantidade)}  {p.Unidade?.Trim()}  x  {ValorUnitario(p.ValorUnitario)}";
 
             return new PilhaLayout(
                 new TextoLayout(descricao, fonte),
                 new ColunasLayout(
                     Coluna.Fixa(new EspacoLayout(0), 2),
                     Coluna.Proporcional(new TextoLayout(detalhe, fonte)),
-                    Coluna.Automatica(new TextoLayout(Moeda(total), fonte, AlinhamentoHorizontal.Direita))));
+                    Coluna.Automatica(new TextoLayout(Moeda(p.ValorTotal), fonte, AlinhamentoHorizontal.Direita))));
         }
     }
 }

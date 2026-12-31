@@ -406,16 +406,11 @@ namespace DanfeSharp.Modelo
             return DanfeViewModelCreator.CreateFromXmlString(xml);
         }
 
-        /// <summary>
-        /// Valor total da nota impresso no DANFE normal: com IBS, CBS e IS no leiaute da NT 2026.010 (item 4.11), vNF no anterior.
-        /// </summary>
-        internal double ValorTotalNotaImpresso => IsLayoutAnterior ? CalculoImposto.ValorTotalNota : CalculoImposto.ValorFinalNota;
-
         public virtual string TextoRecebimento
         {
             get
             {
-                return $"Recebemos de {Emitente.RazaoSocial} os produtos e/ou serviços constantes na Nota Fiscal Eletrônica indicada {(Orientacao == Orientacao.Retrato ? "abaixo" : "ao lado" )}. Emissão: {DataHoraEmissao.Formatar()} Valor Total: R$ {ValorTotalNotaImpresso.Formatar()} Destinatário: {Destinatario.RazaoSocial}";
+                return $"Recebemos de {Emitente.RazaoSocial} os produtos e/ou serviços constantes na Nota Fiscal Eletrônica indicada {(Orientacao == Orientacao.Retrato ? "abaixo" : "ao lado" )}. Emissão: {DataHoraEmissao.Formatar()} Valor Total: R$ {CalculoImposto.ValorTotalNota.Formatar()} Destinatário: {Destinatario.RazaoSocial}";
             }
         }
 

@@ -600,9 +600,6 @@ namespace DanfeSharp.Modelo
 
             ExtrairDatas(model, infNfe);
 
-            // Depende da data de emissão, dos produtos e dos totais.
-            CalculadoraValoresComerciais.Preencher(model, infNfe);
-
             // Contingências SVC-AN, SVC-RS, EPEC e off-line
             if(model.TipoEmissao != FormaEmissao.Normal)
             {

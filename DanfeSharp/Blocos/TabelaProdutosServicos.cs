@@ -156,8 +156,8 @@ namespace DanfeSharp.Blocos
                         .AdicionarLinha("CFOP", p.Cfop.ToString()),
                     CriarCelulaQuantidade(p),
                     //Comércio Exterior - OMA - NT 2016.001
-                    CriarCelulaValorUnitario(p),
-                    CriarCelulaValor(p.ValorTotalComercial ?? p.ValorTotal, p.ValorTotalComercial ?? p.ValorTotal),
+                    CriarCelulaValor(p.ValorUnitario, p.ValorUnitarioTrib),
+                    CriarCelulaValor(p.ValorTotal, p.ValorTotal),
                     AdicionarBasesMonofasicas(p, new CelulaPares()
                         .AdicionarLinha("ICMS", Numero(p.BaseIcms))
                         .AdicionarLinha("IBS / CBS", Numero(p.BaseIbsCbs))
@@ -260,22 +260,6 @@ namespace DanfeSharp.Blocos
             }
 
             return new CelulaTexto(string.Join("\r\n", linhas.Where(l => !string.IsNullOrWhiteSpace(l))), AlinhamentoHorizontal.Centro);
-        }
-
-        /// <summary>
-        /// Valor unitário comercial e, quando a unidade tributável difere da comercial, o valor por unidade tributável.
-        /// </summary>
-        private static CelulaTexto CriarCelulaValorUnitario(ProdutoViewModel p)
-        {
-            if (!p.ValorUnitarioComercial.HasValue)
-                return CriarCelulaValor(p.ValorUnitario, p.ValorUnitarioTrib);
-
-            double unitario = p.ValorUnitarioComercial.Value;
-
-            if (Equals(p.ValorUnitario, p.ValorUnitarioTrib) || p.QuantidadeTrib == 0)
-                return CriarCelulaValor(unitario, unitario);
-
-            return CriarCelulaValor(unitario, unitario * p.Quantidade / p.QuantidadeTrib);
         }
 
         private static CelulaTexto CriarCelulaValor(double comercial, double tributavel)

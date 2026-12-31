@@ -125,7 +125,7 @@ namespace DanfeSharp.Test
         public void Tipo2_OperacaoNaoPresencial_ImprimeEnderecoDeEntrega(string indPres, bool imprime)
         {
             var xml = ComInfNFeSupl(ComTag(ComTag(LerXmlBase(), "tpImp", "6"), "indPres", indPres));
-            var texto = DanfeValoresComerciaisTests.TextoImpresso(DanfeViewModelCreator.CriarDeStringXml(xml), FormatoDanfe.SimplificadoTipo2);
+            var texto = DanfeTributosTests.TextoImpresso(DanfeViewModelCreator.CriarDeStringXml(xml), FormatoDanfe.SimplificadoTipo2);
 
             Assert.AreEqual(imprime, texto.Contains("Entrega:"));
         }
@@ -141,9 +141,8 @@ namespace DanfeSharp.Test
             c.ValorIcmsSt = 20;
             c.vFCPST = 2;
             c.ValorTotalNota = 427;
-            c.ValorTotalNotaComTributos = null;
 
-            StringAssert.Contains(DanfeValoresComerciaisTests.TextoImpresso(model, FormatoDanfe.SimplificadoTipo2),
+            StringAssert.Contains(DanfeTributosTests.TextoImpresso(model, FormatoDanfe.SimplificadoTipo2),
                 "Valor total R$ 400,00 IPI R$ 5,00 ICMS-ST R$ 22,00 Valor a Pagar R$ 427,00 FORMA PAGAMENTO");
         }
 

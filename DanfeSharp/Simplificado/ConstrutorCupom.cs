@@ -23,7 +23,6 @@ namespace DanfeSharp.Simplificado
         public const string TextoTituloTipo2 = "DANFE Simplificado Tipo 2";
         public const string TextoTituloNfce = "Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica";
         public const string TextoTributosNfce = "TRIBUTOS MERAMENTE INFORMATIVOS";
-        public const string TextoTributosIncluidos = "(Já incluídos no valor a pagar)";
         public const string TextoTributosNaoIncluidos = "(não compõem o valor a pagar)";
         public const string TextoTributosRodape = "Valores exibidos apenas para transparência tributária. Não alteram o valor total da NFC-e nem o valor a pagar.";
         public const string TextoContingenciaLinha1 = "EMITIDA EM CONTINGÊNCIA";
@@ -85,34 +84,19 @@ namespace DanfeSharp.Simplificado
                 // Divisão II: um item de leiaute por produto, para permitir a quebra de página no A4.
                 itens.Add(CabecalhoItens(_PequenaNegrito));
                 itens.Add(new EspacoLayout(0.5F));
-                // Tipo 2: a NT 2026.003 define os valores do item como vUnCom e vProd, e os tributos são somados à parte, na
-                // divisão III-A. NFC-e: preço de gôndola, com os tributos.
-                foreach (var p in _Model.Produtos) itens.Add(Item(p, _Pequena, Nfce));
+                foreach (var p in _Model.Produtos) itens.Add(Item(p, _Pequena));
                 Separador();
             }
+
+            var divisaoIII = Totais();
+            if (DeveImprimirValorAPagar) divisaoIII.Adicionar(ValorAPagar());
+            itens.Add(divisaoIII.Adicionar(Pagamentos()));
 
             var tributos = DivisaoIIIA();
-
-            if (!Nfce && tributos != null && _Model.CalculoImposto.TributosSomadosAoTotal)
+            if (tributos != null)
             {
-                // Os tributos compõem o valor a pagar e são impressos antes dele (NT 2026.003, figura 4).
-                itens.Add(Totais());
                 Separador();
                 itens.Add(tributos);
-                Separador();
-                itens.Add(new PilhaLayout(ValorAPagar(), Pagamentos()));
-            }
-            else
-            {
-                var divisaoIII = Totais();
-                if (DeveImprimirValorAPagar) divisaoIII.Adicionar(ValorAPagar());
-                itens.Add(divisaoIII.Adicionar(Pagamentos()));
-
-                if (tributos != null)
-                {
-                    Separador();
-                    itens.Add(tributos);
-                }
             }
 
             Separador();
@@ -173,27 +157,11 @@ namespace DanfeSharp.Simplificado
                 new SeparadorLayout(false));
         }
 
-        // Na NFC-e, os valores incluem o IBS, a CBS e o IS, como o preço dos itens; no Tipo 2, são os do XML.
-        private double ValorItens
-        {
-            get
-            {
-                var c = _Model.CalculoImposto;
-                return (Nfce ? c.ValorTotalProdutosComercial : null) ?? c.ValorTotalProdutos ?? _Model.Produtos.Sum(x => x.ValorTotal);
-            }
-        }
+        private double ValorItens => _Model.CalculoImposto.ValorTotalProdutos ?? _Model.Produtos.Sum(x => x.ValorTotal);
 
-        private double Acrescimos
-        {
-            get
-            {
-                var c = _Model.CalculoImposto;
-                if (!Nfce) return c.ValorFrete + c.ValorSeguro + c.OutrasDespesas;
-                return (c.ValorFreteComercial ?? c.ValorFrete) + (c.ValorSeguroComercial ?? c.ValorSeguro) + (c.OutrasDespesasComercial ?? c.OutrasDespesas);
-            }
-        }
+        private double Acrescimos => _Model.CalculoImposto.ValorFrete + _Model.CalculoImposto.ValorSeguro + _Model.CalculoImposto.OutrasDespesas;
 
-        private double Desconto => (Nfce ? _Model.CalculoImposto.DescontoComercial : null) ?? _Model.CalculoImposto.Desconto;
+        private double Desconto => _Model.CalculoImposto.Desconto;
 
         /// <summary>
         /// Na NFC-e, o valor a pagar é sempre impresso (Manual, versão 6.1, item 3.1.3). No Tipo 2, a NT 2026.003 o prevê se
@@ -201,7 +169,7 @@ namespace DanfeSharp.Simplificado
         /// motivo, como IPI e ICMS-ST, para fechar com o valor pago.
         /// </summary>
         private bool DeveImprimirValorAPagar => Nfce || Acrescimos > 0 || Desconto > 0 ||
-            Math.Abs(_Model.CalculoImposto.ValorFinalNota - ValorItens) >= 0.005;
+            Math.Abs(_Model.CalculoImposto.ValorTotalNota - ValorItens) >= 0.005;
 
         /// <summary>
         /// ICMS-ST com o FCP-ST, que também é somado ao total da nota.
@@ -228,9 +196,9 @@ namespace DanfeSharp.Simplificado
         }
 
         /// <summary>
-        /// Valor final da nota: vNFTot, se informado, ou vNF.
+        /// Valor total da nota (vNF), sem o IBS, a CBS e o IS, que são só informados.
         /// </summary>
-        private ItemLayout ValorAPagar() => LinhaValor("Valor a Pagar R$", Moeda(_Model.CalculoImposto.ValorFinalNota), _Negrito, _Negrito);
+        private ItemLayout ValorAPagar() => LinhaValor("Valor a Pagar R$", Moeda(_Model.CalculoImposto.ValorTotalNota), _Negrito, _Negrito);
 
         /// <summary>
         /// Divisão III - formas de pagamento e troco.
@@ -255,8 +223,8 @@ namespace DanfeSharp.Simplificado
         private static double? Somar(params double?[] valores) => valores.Any(x => x.HasValue) ? valores.Sum() : null;
 
         /// <summary>
-        /// Divisão III-A - IBS, CBS e IS, quando existirem no XML, incluída a tributação monofásica (própria e sujeita a retenção),
-        /// que também compõe o total da nota. O IS só aparece se for maior que zero.
+        /// Divisão III-A - IBS, CBS e IS, quando existirem no XML, incluída a tributação monofásica (própria e sujeita a retenção).
+        /// São só informados, sem compor os totais. O IS só aparece se for maior que zero.
         /// </summary>
         private ItemLayout DivisaoIIIA()
         {
@@ -302,7 +270,7 @@ namespace DanfeSharp.Simplificado
 
             return new PilhaLayout(
                 new TextoLayout(TextoTributosNfce, _Negrito, AlinhamentoHorizontal.Centro),
-                new TextoLayout(c.TributosSomadosAoTotal ? TextoTributosIncluidos : TextoTributosNaoIncluidos, _Normal, AlinhamentoHorizontal.Centro),
+                new TextoLayout(TextoTributosNaoIncluidos, _Normal, AlinhamentoHorizontal.Centro),
                 linhas,
                 new TextoLayout(TextoTributosRodape, _Pequena, AlinhamentoHorizontal.Centro));
         }

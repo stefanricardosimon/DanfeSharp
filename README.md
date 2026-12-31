@@ -35,42 +35,11 @@ using (var danfe = new Danfe(modelo))
 }
 ```
 
-## Valores com IBS, CBS e IS (NT 2026.010 v1.10)
+## Valores com IBS, CBS e IS
 
-O DANFE normal (retrato e paisagem) das notas emitidas a partir de 01/03/2027 imprime os valores comerciais, com IBS, CBS e IS,
-em VLR UNIT, VLR TOTAL, total dos produtos, frete, seguro, desconto e outras despesas. O leiaute da NF-e não tem campos
-para esses valores, então eles são calculados ao ler o XML:
-
-- os tributos de cada item (`vIBS`, `vCBS`, `vIS`, `vTotIBSMonoItem` e `vTotCBSMonoItem`) são distribuídos na proporção do produto,
-  frete, seguro, outras despesas e desconto. A diferença de arredondamento fica no produto;
-- o valor total da nota é o `vNFTot` do XML. Se ele não existir, é o `vNF` mais os tributos dos itens;
-- bases de cálculo, alíquotas e valores dos tributos são sempre os do XML.
-
-São mantidos os valores do XML nas importações (CFOP 3xxx) e quando o `vNFTot` não corresponde ao `vNF` mais os tributos.
-
-**Período de teste.** Nas notas emitidas até 28/02/2027, os tributos são impressos, mas não somados: o valor total é sempre o
-`vNF`, mesmo que o `vNFTot` traga os tributos. É o que determina a NT 2025.002 v1.62: até essa data, os valores de IBS e CBS
-"não devem compor o valor a pagar". A data está em
-`CalculadoraValoresComerciais.DataInicioCobranca` e vale para todos os formatos.
-
-O preço calculado pode diferir em centavos do preço anunciado ao adquirente. Se o sistema conhece o preço exato, informe-o
-antes de criar o `Danfe`. O que for informado é impresso no lugar do valor calculado, sem recalcular os demais:
-
-```csharp
-modelo.Produtos[0].ValorUnitarioComercial = 55.00;
-modelo.Produtos[0].ValorTotalComercial = 110.00;
-modelo.CalculoImposto.ValorTotalProdutosComercial = 413.90;
-// Também: ValorFreteComercial, ValorSeguroComercial, DescontoComercial, OutrasDespesasComercial e ValorTotalNotaComTributos.
-```
-
-As propriedades com os valores do XML (`ValorUnitario`, `ValorTotal`, `ValorTotalNota` etc.) não são alteradas.
-
-Nos formatos simplificados, para as mesmas notas:
-
-- **Etiqueta**: o valor total da nota e os itens, se exibidos, incluem os tributos;
-- **Tipo 2**: os itens, acréscimos e desconto continuam com os valores do XML, porque a NT 2026.003 imprime os tributos em
-  linhas próprias ("(+) CBS", "(+) IBS" e "(+) IS"). O "Valor a Pagar" vem depois dessas linhas, já com os tributos, e é
-  impresso mesmo sem acréscimo ou desconto. Os preços comerciais informados por item não são usados neste formato.
+O IBS, a CBS e o IS são impressos com os valores do XML, mas não são somados aos preços, aos totais nem ao valor a pagar, em
+nenhum formato. O valor total da nota é sempre o `vNF`; o `vNFTot` não é impresso. Os valores comerciais com tributos, da
+NT 2026.010 v1.10 (itens 4.8 a 4.13), ainda não são atendidos: o leiaute da NF-e não tem campos próprios para eles.
 
 ## Formato do DANFE (tpImp)
 
@@ -135,12 +104,9 @@ Segue o Manual de Padrões do DANFE NFC-e e QR Code, versão 6.1 (dezembro de 20
 
 - o "Valor a Pagar" é sempre impresso, mesmo sem acréscimo ou desconto;
 - o quadro "TRIBUTOS MERAMENTE INFORMATIVOS" traz os totais de CBS, IBS e IS do XML, depois das formas de pagamento, com a
-  tributação monofásica em linhas próprias. Os tributos ausentes do XML são omitidos. O quadro informa se os tributos já
-  estão incluídos no valor a pagar (notas emitidas a partir de 01/03/2027) ou não o compõem (até 28/02/2027);
+  tributação monofásica em linhas próprias. Os tributos ausentes do XML são omitidos. O quadro informa que os
+  tributos não compõem o valor a pagar;
 - os tributos por item, facultativos, não são impressos;
-- nas notas emitidas a partir de 01/03/2027, os itens, o desconto e os acréscimos incluem o IBS, a CBS e o IS, calculados como no
-  DANFE normal. O preço unitário tem 2 casas ou, quando preciso, as que faltarem para que quantidade x preço feche com o
-  total do item. O "Valor a Pagar" é o `vNFTot` ou, se ausente, o `vNF` mais os tributos;
 - contingência off-line, pagamentos, troco e mensagens da SEFAZ funcionam como no Tipo 2, descrito a seguir.
 
 ### DANFE Simplificado Tipo 2

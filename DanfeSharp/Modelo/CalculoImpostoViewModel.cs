@@ -1,6 +1,4 @@
-﻿using System;
-
-namespace DanfeSharp.Modelo
+﻿namespace DanfeSharp.Modelo
 {
     public class CalculoImpostoViewModel
     {
@@ -187,52 +185,6 @@ namespace DanfeSharp.Modelo
         /// <para>Tag vNF</para>
         /// </summary>
         public double ValorTotalNota { get; set; }
-
-        #region Valores comerciais (NT 2026.010 v1.10, itens 4.10 e 4.11)
-
-        /// <summary>
-        /// <para>Valor total da nota com IBS, CBS e IS. Quando nulo, é impresso o <see cref="ValorTotalNota"/>.</para>
-        /// <para>Tag vNFTot (W60) ou, se ausente, o vNF mais os tributos. Só é preenchido nas notas emitidas a partir de
-        /// 01/03/2027, início da cobrança.</para>
-        /// </summary>
-        public double? ValorTotalNotaComTributos { get; set; }
-
-        /// <summary>
-        /// Valor final da nota: com IBS, CBS e IS quando conhecido, ou vNF.
-        /// </summary>
-        internal double ValorFinalNota => ValorTotalNotaComTributos ?? ValorTotalNota;
-
-        /// <summary>
-        /// Indica se o IBS, a CBS e o IS foram somados ao valor final da nota. Até 28/02/2027 eles são informados, mas não somados.
-        /// </summary>
-        internal bool TributosSomadosAoTotal => Math.Abs(ValorFinalNota - ValorTotalNota) >= 0.005;
-
-        /// <summary>
-        /// Total dos produtos com IBS, CBS e IS. Quando nulo, é impresso o <see cref="ValorTotalProdutos"/>.
-        /// </summary>
-        public double? ValorTotalProdutosComercial { get; set; }
-
-        /// <summary>
-        /// Frete com IBS, CBS e IS. Quando nulo, é impresso o <see cref="ValorFrete"/>.
-        /// </summary>
-        public double? ValorFreteComercial { get; set; }
-
-        /// <summary>
-        /// Seguro com IBS, CBS e IS. Quando nulo, é impresso o <see cref="ValorSeguro"/>.
-        /// </summary>
-        public double? ValorSeguroComercial { get; set; }
-
-        /// <summary>
-        /// Desconto com IBS, CBS e IS. Quando nulo, é impresso o <see cref="Desconto"/>.
-        /// </summary>
-        public double? DescontoComercial { get; set; }
-
-        /// <summary>
-        /// Outras despesas com IBS, CBS e IS. Quando nulo, é impresso o <see cref="OutrasDespesas"/>.
-        /// </summary>
-        public double? OutrasDespesasComercial { get; set; }
-
-        #endregion
 
 
         /// <summary>

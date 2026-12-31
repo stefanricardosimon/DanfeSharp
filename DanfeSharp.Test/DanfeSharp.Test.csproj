@@ -57,7 +57,7 @@
     <Compile Include="DanfeNfceTests.cs" />
     <Compile Include="DanfeRtcTests.cs" />
     <Compile Include="DanfeSimplificadoTests.cs" />
-    <Compile Include="DanfeValoresComerciaisTests.cs" />
+    <Compile Include="DanfeTributosTests.cs" />
     <Compile Include="DanfeXmlTests.cs" />
     <Compile Include="Extentions.cs" />
     <Compile Include="FabricaFake.cs" />
