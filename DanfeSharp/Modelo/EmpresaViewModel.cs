@@ -72,6 +72,12 @@ namespace DanfeSharp.Modelo
         public string CnpjCpf { get; set; }
 
         /// <summary>
+        /// <para>Identificação do comprador estrangeiro (somente destinatário)</para>
+        /// <para>Tag idEstrangeiro</para>
+        /// </summary>
+        public string IdEstrangeiro { get; set; }
+
+        /// <summary>
         /// <para>Inscrição Estadual</para>
         /// <para>Tag IE</para>
         /// </summary>

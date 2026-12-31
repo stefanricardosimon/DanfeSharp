@@ -11,7 +11,10 @@ namespace DanfeSharp.Modelo
 {
     public static class DanfeViewModelCreator
     {
-        public readonly static IEnumerable<FormaEmissao> FormasEmissaoSuportadas = new FormaEmissao[]{ FormaEmissao.Normal, FormaEmissao.ContingenciaSVCAN, FormaEmissao.ContingenciaSVCRS };
+        internal const int ModeloNFe = 55;
+        internal const int ModeloNFCe = 65;
+
+        public readonly static IEnumerable<FormaEmissao> FormasEmissaoSuportadas = new FormaEmissao[]{ FormaEmissao.Normal, FormaEmissao.ContingenciaDPEC, FormaEmissao.ContingenciaSVCAN, FormaEmissao.ContingenciaSVCRS, FormaEmissao.ContingenciaOffLineNFCe };
 
         private static EmpresaViewModel CreateEmpresaFrom(Empresa empresa)
         {
@@ -19,6 +22,9 @@ namespace DanfeSharp.Modelo
 
             model.RazaoSocial = empresa.xNome;
             model.CnpjCpf = !string.IsNullOrWhiteSpace(empresa.CNPJ) ? empresa.CNPJ : empresa.CPF;
+
+            if (empresa is Destinatario dest)
+                model.IdEstrangeiro = dest.idEstrangeiro;
             model.Ie = empresa.IE;
             model.IeSt = empresa.IEST;
             model.Email = empresa.email;
@@ -50,17 +56,11 @@ namespace DanfeSharp.Modelo
 
         internal static DanfeViewModel CreateFromXmlString(string xml)
         {
-            ProcNFe nfe = null;
-            XmlSerializer serializer = new XmlSerializer(typeof(ProcNFe));
-
             try
             {
-                using (TextReader reader = new StringReader(xml))
-                {
-                    nfe = (ProcNFe)serializer.Deserialize(reader);
-                }
-
-                return CreateFromXml(nfe);
+                XmlDocument doc = new XmlDocument();
+                doc.LoadXml(xml);
+                return CreateFromXml(Desserializar(doc));
             }
             catch (System.InvalidOperationException e)
             {
@@ -110,21 +110,50 @@ namespace DanfeSharp.Modelo
         }
 
 
+        private static readonly XmlSerializer SerializerProcNFe = new XmlSerializer(typeof(ProcNFe));
+        private static readonly XmlSerializer SerializerNFe = new XmlSerializer(typeof(NFe), new XmlRootAttribute("NFe") { Namespace = Esquemas.Namespaces.NFe });
+
+        /// <summary>
+        /// Desserializa uma NF-e processada (raiz nfeProc) ou uma NF-e ainda sem protocolo (raiz NFe), como a emitida em
+        /// contingência off-line ou EPEC. No segundo caso, o <see cref="ProcNFe.protNFe"/> fica nulo.
+        /// </summary>
+        private static ProcNFe Desserializar(XmlDocument doc)
+        {
+            var raiz = doc.DocumentElement?.LocalName;
+
+            using (TextReader sr = new StringReader(doc.OuterXml))
+            {
+                if (raiz == "NFe")
+                    return new ProcNFe { NFe = (NFe)SerializerNFe.Deserialize(sr) };
+
+                return (ProcNFe)SerializerProcNFe.Deserialize(sr);
+            }
+        }
+
+        /// <summary>
+        /// Obtém a chave de acesso para as mensagens de erro: do protocolo ou, na falta dele, do atributo Id do infNFe.
+        /// </summary>
+        private static string ObterChaveParaMensagem(XmlDocument doc)
+        {
+            var chNFe = doc.SelectSingleNode("//*[local-name()='chNFe']")?.InnerText;
+            if (!string.IsNullOrWhiteSpace(chNFe)) return chNFe;
+
+            var id = doc.SelectSingleNode("//*[local-name()='infNFe']/@Id")?.Value;
+            if (!string.IsNullOrWhiteSpace(id)) return id.StartsWith("NFe") ? id.Substring(3) : id;
+
+            return "(desconhecida)";
+        }
+
         private static DanfeViewModel CriarDeArquivoXmlInternal(TextReader reader)
         {
-            ProcNFe nfe = null;
-            XmlSerializer serializer = new XmlSerializer(typeof(ProcNFe));
-
             //Mostrar a chave de acesso do documento no disparo da exceção.
             XmlDocument doc = new XmlDocument();
             doc.LoadXml(reader.ReadToEnd());
-            string chave = doc.SelectSingleNode("//*[local-name()='chNFe']").InnerText;
-            TextReader sr = new StringReader(doc.OuterXml);
+            string chave = ObterChaveParaMensagem(doc);
 
             try
             {
-                nfe = (ProcNFe)serializer.Deserialize(sr);
-                return CreateFromXml(nfe);
+                return CreateFromXml(Desserializar(doc));
             }
             catch (System.InvalidOperationException e)
             {
@@ -242,14 +271,91 @@ namespace DanfeSharp.Modelo
                 }
             }
 
-            var seletivo = imposto.IS;
+            PreencherMonofasia(produto, ibsCbs?.gIBSCBSMono);
+
+            var seletivo = imposto.IS?.Valores;
 
             if (seletivo != null)
             {
                 produto.BaseIs = seletivo.vBCIS;
+                // A NT 2026.010 (item 4.3) mantém a alíquota pIS mesmo quando há redução.
                 produto.AliquotaIs = seletivo.pIS;
+                produto.AliquotaEspecificaIs = seletivo.adRemIS ?? seletivo.pISEspec;
+                produto.QuantidadeIs = seletivo.qTrib;
+                produto.UnidadeIs = seletivo.uTrib;
                 produto.ValorIs = seletivo.vIS;
             }
+        }
+
+        /// <summary>
+        /// Preenche a tributação monofásica do IBS e da CBS do item, nas modalidades ad rem e ad valorem.
+        /// </summary>
+        private static void PreencherMonofasia(ProdutoViewModel produto, GrupoIBSCBSMono g)
+        {
+            if (g == null) return;
+
+            // O próprio grupo contém o gMonoPadrao e os demais no leiaute anterior da NT 2025.002.
+            foreach (var m in new[] { g.gIBSMonoAdRem, g.gIBSMonoAdValorem, g.gCBSMonoAdRem, g.gCBSMonoAdValorem, g })
+            {
+                if (m == null) continue;
+
+                var padrao = m.gMonoPadrao;
+
+                if (padrao != null)
+                {
+                    var baseMono = padrao.qBCMono ?? padrao.vBCMono;
+                    bool porUnidade = padrao.qBCMono.HasValue;
+
+                    if (padrao.pAliqMonoUF.HasValue || padrao.pAliqMonoMun.HasValue)
+                    {
+                        AdicionarMonofasia(produto, "IBS MONO", "UF", baseMono, porUnidade, padrao.pAliqMonoUF, padrao.vIBSMonoUF);
+                        AdicionarMonofasia(produto, "IBS MONO", "MUN", baseMono, porUnidade, padrao.pAliqMonoMun, padrao.vIBSMonoMun);
+                    }
+                    else
+                    {
+                        AdicionarMonofasia(produto, "IBS MONO", null, baseMono, porUnidade, padrao.adRemIBS, padrao.vIBSMono);
+                    }
+
+                    AdicionarMonofasia(produto, "CBS MONO", null, baseMono, porUnidade, padrao.adRemCBS ?? padrao.pAliqMonoCBS, padrao.vCBSMono);
+                }
+
+                var reten = m.gMonoReten;
+
+                if (reten != null)
+                {
+                    var baseMono = reten.qBCMonoReten ?? reten.vBCMonoReten;
+                    bool porUnidade = reten.qBCMonoReten.HasValue;
+
+                    AdicionarMonofasia(produto, "IBS MONO RETEN", null, baseMono, porUnidade, reten.adRemIBSReten ?? reten.pAliqMonoReten, reten.vIBSMonoReten);
+                    AdicionarMonofasia(produto, "CBS MONO RETEN", null, baseMono, porUnidade, reten.adRemCBSReten ?? reten.pAliqMonoReten, reten.vCBSMonoReten);
+                }
+
+                var ret = m.gMonoRet;
+
+                if (ret != null)
+                {
+                    AdicionarMonofasia(produto, "IBS MONO RET ANT", null, ret.qBCMonoRet, true, ret.adRemIBSRet, ret.vIBSMonoRet);
+                    AdicionarMonofasia(produto, "CBS MONO RET ANT", null, ret.qBCMonoRet, true, ret.adRemCBSRet, ret.vCBSMonoRet);
+                }
+            }
+        }
+
+        /// <summary>
+        /// O valor é obrigatório em todos os grupos da monofasia; sem ele, o tributo não consta do grupo.
+        /// </summary>
+        private static void AdicionarMonofasia(ProdutoViewModel produto, string tributo, string ente, double? baseMono, bool porUnidade, double? aliquota, double? valor)
+        {
+            if (!valor.HasValue) return;
+
+            produto.TributacaoMonofasica.Add(new TributacaoMonofasicaViewModel
+            {
+                Tributo = tributo,
+                Ente = ente,
+                Base = baseMono,
+                PorUnidade = porUnidade,
+                Aliquota = aliquota,
+                Valor = valor
+            });
         }
 
         /// <summary>
@@ -288,21 +394,37 @@ namespace DanfeSharp.Modelo
             var ide = infNfe.ide;
             model.TipoEmissao = ide.tpEmis;
 
-            if (ide.mod != 55)
+            if (ide.mod != ModeloNFe && ide.mod != ModeloNFCe)
             {
-                throw new NotSupportedException("Somente o mod==55 está implementado.");
+                throw new NotSupportedException("Somente os modelos 55 (NF-e) e 65 (NFC-e) estão implementados.");
             }
+
+            model.ModeloDocumento = ide.mod;
 
             if(!FormasEmissaoSuportadas.Contains(model.TipoEmissao))
             {
                 throw new NotSupportedException($"O tpEmis {ide.tpEmis} não é suportado.");
             }
 
-            model.Orientacao = ide.tpImp == 1 ? Orientacao.Retrato : Orientacao.Paisagem;
+            // O tpImp decide o formato do documento auxiliar; o chamador pode forçar outro antes de gerar.
+            model.TipoImpressao = ide.tpImp;
+            model.Orientacao = ide.tpImp == 2 ? Orientacao.Paisagem : Orientacao.Retrato;
+            model.Formato = FormatoDoTipoImpressao(ide.mod, ide.tpImp);
 
-            var infProt = procNfe.protNFe.infProt;
-            model.CodigoStatusReposta = infProt.cStat;
-            model.DescricaoStatusReposta = infProt.xMotivo;
+            model.IndicadorPresenca = ide.indPres;
+
+            var infProt = procNfe.protNFe?.infProt;
+
+            if (infProt != null)
+            {
+                model.CodigoStatusReposta = infProt.cStat;
+                model.DescricaoStatusReposta = infProt.xMotivo;
+
+                foreach (var msg in infProt.ObterMensagens())
+                {
+                    model.MensagensSefaz.Add(new MensagemSefazViewModel { Codigo = msg.Key, Mensagem = msg.Value });
+                }
+            }
 
             model.TipoAmbiente = (int)ide.tpAmb;
             model.NfNumero = ide.nNF;
@@ -312,7 +434,8 @@ namespace DanfeSharp.Modelo
             model.TipoNF = (int)ide.tpNF;
 
             model.Emitente = CreateEmpresaFrom(infNfe.emit);
-            model.Destinatario = CreateEmpresaFrom(infNfe.dest);
+            // O destinatário é opcional no DANFE Simplificado Tipo 2 e na NFC-e (consumidor não identificado).
+            model.Destinatario = infNfe.dest != null ? CreateEmpresaFrom(infNfe.dest) : new EmpresaViewModel();
 
             // Local retirada e entrega 
             if (infNfe.retirada != null)
@@ -459,14 +582,26 @@ namespace DanfeSharp.Modelo
                 model.InformacoesAdicionaisFisco = procNfe.NFe.infNFe.infAdic.infAdFisco;
             }
 
-            var infoProto = procNfe.protNFe.infProt;
+            // Sem protocolo (NF-e em contingência off-line ou EPEC ainda não autorizada), os campos ficam vazios.
+            if (infProt != null && !string.IsNullOrWhiteSpace(infProt.nProt))
+            {
+                model.ProtocoloNumero = infProt.nProt;
+                model.ProtocoloDataHora = infProt.dhRecbto.DateTimeOffsetValue.DateTime;
+                model.ProtocoloAutorizacao = string.Format(Formatador.Cultura, "{0} - {1}", infProt.nProt, infProt.dhRecbto.DateTimeOffsetValue.DateTime);
+            }
 
-            model.ProtocoloAutorizacao = string.Format(Formatador.Cultura, "{0} - {1}", infoProto.nProt, infoProto.dhRecbto.DateTimeOffsetValue.DateTime);
+            PreencherPagamentos(model, infNfe);
+
+            if (nfe.infNFeSupl != null)
+            {
+                model.QrCode = nfe.infNFeSupl.qrCode?.Trim();
+                model.UrlConsultaChave = nfe.infNFeSupl.urlChave?.Trim();
+            }
 
             ExtrairDatas(model, infNfe);
 
-            // Contingência SVC-AN e SVC-RS
-            if(model.TipoEmissao == FormaEmissao.ContingenciaSVCAN || model.TipoEmissao == FormaEmissao.ContingenciaSVCRS)
+            // Contingências SVC-AN, SVC-RS, EPEC e off-line
+            if(model.TipoEmissao != FormaEmissao.Normal)
             {
              
                 model.ContingenciaDataHora = ide.dhCont?.DateTimeOffsetValue.DateTime;
@@ -474,6 +609,46 @@ namespace DanfeSharp.Modelo
             }
 
             return model;
+        }
+
+        /// <summary>
+        /// Converte o modelo e o tpImp (B21) no formato do documento auxiliar. A NFC-e tem um único formato, o DANFE NFC-e,
+        /// inclusive em mensagem eletrônica (tpImp = 5). Os tipos 4 e 5 não se aplicam ao modelo 55 e são tratados como
+        /// DANFE normal em retrato.
+        /// </summary>
+        internal static FormatoDanfe FormatoDoTipoImpressao(int modelo, int tpImp)
+        {
+            if (modelo == ModeloNFCe) return tpImp == 0 ? FormatoDanfe.SemDanfe : FormatoDanfe.Nfce;
+
+            switch (tpImp)
+            {
+                case 0: return FormatoDanfe.SemDanfe;
+                case 3: return FormatoDanfe.SimplificadoEtiqueta;
+                case 6: return FormatoDanfe.SimplificadoTipo2;
+                default: return FormatoDanfe.Normal;
+            }
+        }
+
+        internal static void PreencherPagamentos(DanfeViewModel model, InfNFe infNfe)
+        {
+            foreach (var pag in infNfe.pag)
+            {
+                if (pag.detPag.Count > 0)
+                {
+                    foreach (var det in pag.detPag)
+                    {
+                        model.Pagamentos.Add(new PagamentoViewModel { Codigo = det.tPag, DescricaoInformada = det.xPag, Valor = det.vPag });
+                    }
+                }
+                // Leiaute 3.10: tPag e vPag diretamente no grupo pag.
+                else if (!string.IsNullOrWhiteSpace(pag.tPag))
+                {
+                    model.Pagamentos.Add(new PagamentoViewModel { Codigo = pag.tPag, Valor = pag.vPag ?? 0 });
+                }
+
+                if (pag.vTroco.HasValue)
+                    model.ValorTroco = (model.ValorTroco ?? 0) + pag.vTroco.Value;
+            }
         }
 
         private static LocalEntregaRetiradaViewModel CreateLocalRetiradaEntrega(LocalEntregaRetirada local)

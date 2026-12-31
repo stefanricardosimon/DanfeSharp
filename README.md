@@ -35,4 +35,91 @@ using (var danfe = new Danfe(modelo))
 }
 ```
 
+## Valores com IBS, CBS e IS
+
+O IBS, a CBS e o IS são impressos com os valores do XML, mas não são somados aos preços, aos totais nem ao valor a pagar, em
+nenhum formato. O valor total da nota é sempre o `vNF`; o `vNFTot` não é impresso. Os valores comerciais com tributos, da
+NT 2026.010 v1.10 (itens 4.8 a 4.13), ainda não são atendidos: o leiaute da NF-e não tem campos próprios para eles.
+
+## Formato do DANFE (tpImp)
+
+Ao ler o XML, o formato do documento é definido pelo campo `tpImp` da NF-e, sem mudança na forma de chamar a biblioteca:
+
+| tpImp | Formato gerado |
+|-------|----------------|
+| 0 | Nenhum: a geração lança `InvalidOperationException` (a nota declara que não há DANFE) |
+| 1 | DANFE normal, retrato |
+| 2 | DANFE normal, paisagem |
+| 3 | DANFE Simplificado - Etiqueta (NT 2012/001 e NT 2020.004) |
+| 4 e 5 | DANFE NFC-e (somente modelo 65) |
+| 6 | DANFE Simplificado Tipo 2 (NT 2026.003 e NT 2026.002) |
+
+São lidas a NF-e (modelo 55) e a NFC-e (modelo 65). Um modelo montado à mão usa o DANFE normal.
+
+O formato pode ser forçado a cada geração alterando `modelo.Formato` antes de criar o `Danfe`. **As notas técnicas não
+preveem a impressão num formato diferente do declarado no `tpImp`: quem força o formato assume a responsabilidade fiscal.**
+
+```csharp
+var modelo = DanfeViewModelCreator.CriarDeStringXml(textoXml);
+modelo.Formato = FormatoDanfe.SimplificadoTipo2; // opcional: força o formato
+
+using (var danfe = new Danfe(modelo))
+{
+	danfe.Gerar();
+	danfe.Salvar("danfe.pdf");
+}
+```
+
+Mesmo com o formato forçado, a geração é recusada quando:
+- o DANFE Simplificado Tipo 2 ou o DANFE NFC-e não tem QR Code no XML (`infNFeSupl/qrCode`). A biblioteca não monta nem assina o QR Code;
+- a NF-e foi emitida em contingência off-line (`tpEmis = 9`) e ainda não tem protocolo, e o formato é o DANFE normal;
+- a NFC-e é forçada para outro formato, ou a NF-e para o DANFE NFC-e.
+
+### Opções dos formatos simplificados e da NFC-e
+
+As opções são passadas num segundo parâmetro, opcional, e são ignoradas no DANFE normal:
+
+```csharp
+var opcoes = new DanfeOpcoesSimplificado
+{
+	LarguraPapel = 80,                        // mm; padrão 80 no Tipo 2 e na NFC-e (mínimo 56) e 100 na Etiqueta (mínimo 55)
+	AlturaPapel = null,                       // null = altura do conteúdo (bobina); 297 com largura 210 = A4, com quebra de página
+	PosicaoQrCode = PosicaoQrCode.Automatica, // Lateral, Centralizado ou Automatica (centraliza em papéis estreitos)
+	NfceResumido = false,                     // DANFE NFC-e sem os itens, se a UF permitir e o consumidor concordar
+	ExibirItensEtiqueta = false,              // itens na Etiqueta (não exigidos pela NT 2020.004)
+	ExibirValorTotalEtiqueta = true,          // pode ser suprimido (§ 15-A, NT 2020.004 v1.10)
+	ProtocoloEpec = null                      // protocolo do evento EPEC, impresso na Etiqueta com tpEmis = 4
+};
+
+using (var danfe = new Danfe(modelo, opcoes))
+{
+	danfe.Gerar();
+	danfe.Salvar("danfe.pdf");
+}
+```
+
+### DANFE NFC-e
+
+Segue o Manual de Padrões do DANFE NFC-e e QR Code, versão 6.1 (dezembro de 2026):
+
+- o "Valor a Pagar" é sempre impresso, mesmo sem acréscimo ou desconto;
+- o quadro "TRIBUTOS MERAMENTE INFORMATIVOS" traz os totais de CBS, IBS e IS do XML, depois das formas de pagamento, com a
+  tributação monofásica em linhas próprias. Os tributos ausentes do XML são omitidos. O quadro informa que os
+  tributos não compõem o valor a pagar;
+- os tributos por item, facultativos, não são impressos;
+- contingência off-line, pagamentos, troco e mensagens da SEFAZ funcionam como no Tipo 2, descrito a seguir.
+
+### DANFE Simplificado Tipo 2
+
+- O IPI e o ICMS-ST (com o FCP-ST) são impressos nos totais quando existirem, e o "Valor a Pagar" sai sempre que o total da
+  nota difere do total dos itens. A NT 2026.003 não prevê essas linhas, mas sem elas o total não fecha com o valor pago.
+- Lê também a NF-e sem protocolo (raiz `<NFe>`), como na contingência off-line.
+- Na contingência off-line ainda não autorizada, imprime o aviso "EMITIDA EM CONTINGÊNCIA / Pendente de autorização" e gera
+  as duas vias ("Via Consumidor" e "Via do Estabelecimento") como duas páginas do mesmo PDF. Com o protocolo, a nota é
+  reimpressa numa via só, com o protocolo e sem o aviso.
+- As formas de pagamento usam a tabela de meios de pagamento de 04/03/2026; para o código 99 é impressa a descrição do
+  `xPag`. O troco é sempre impresso (0,00 quando não informado).
+- As mensagens da SEFAZ do protocolo (`cMsg`/`xMsg`, autorização com alerta) são impressas na área de mensagem fiscal;
+  para omiti-las, use `ExibirMensagensSefaz = false`.
+
 

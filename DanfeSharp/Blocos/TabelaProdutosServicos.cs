@@ -158,24 +158,65 @@ namespace DanfeSharp.Blocos
                     //Comércio Exterior - OMA - NT 2016.001
                     CriarCelulaValor(p.ValorUnitario, p.ValorUnitarioTrib),
                     CriarCelulaValor(p.ValorTotal, p.ValorTotal),
-                    new CelulaPares()
+                    AdicionarBasesMonofasicas(p, new CelulaPares()
                         .AdicionarLinha("ICMS", Numero(p.BaseIcms))
                         .AdicionarLinha("IBS / CBS", Numero(p.BaseIbsCbs))
                         .AdicionarLinha("IS", Numero(p.BaseIs))
-                        .AdicionarLinha("IPI", Numero(p.BaseIpi)),
-                    new CelulaPares()
+                        .AdicionarLinha(RotuloIsEspecifico("QTD IS", p), p.AliquotaEspecificaIs.HasValue ? p.QuantidadeIs?.Formatar(Formatador.FormatoNumero) : null)
+                        .AdicionarLinha("IPI", Numero(p.BaseIpi))),
+                    AdicionarMonofasia(p, t => t.PorUnidade ? Reais(t.Aliquota) : Percentual(t.Aliquota), new CelulaPares()
                         .AdicionarLinha("ICMS", Percentual(p.AliquotaIcms), "CBS", Percentual(p.AliquotaCbs))
                         .AdicionarLinha("IBS UF", Percentual(p.AliquotaIbsUf), "IPI", Percentual(p.AliquotaIpi))
-                        .AdicionarLinha("IBS MUN", Percentual(p.AliquotaIbsMun), "IS", Percentual(p.AliquotaIs)),
-                    new CelulaPares()
+                        .AdicionarLinha("IBS MUN", Percentual(p.AliquotaIbsMun), "IS", Percentual(p.AliquotaIs))
+                        .AdicionarLinha(RotuloIsEspecifico("IS POR UNIDADE", p), Reais(p.AliquotaEspecificaIs))),
+                    AdicionarMonofasia(p, t => Numero(t.Valor), new CelulaPares()
                         .AdicionarLinha("ICMS", Numero(p.ValorIcms), "CBS", Numero(p.ValorCbs))
                         .AdicionarLinha("IBS UF", Numero(p.ValorIbsUf), "IPI", Numero(p.ValorIpi))
-                        .AdicionarLinha("IBS MUN", Numero(p.ValorIbsMun), "IS", Numero(p.ValorIs))
+                        .AdicionarLinha("IBS MUN", Numero(p.ValorIbsMun), "IS", Numero(p.ValorIs)))
                 });
             }
         }
 
+        /// <summary>
+        /// Rótulo da tributação do IS por unidade de medida, com a unidade tributável (NT 2026.010, item 4.5). A alíquota
+        /// específica é um valor em reais por unidade e não leva o símbolo de percentual.
+        /// </summary>
+        private static string RotuloIsEspecifico(string rotulo, ProdutoViewModel p)
+        {
+            return string.IsNullOrWhiteSpace(p.UnidadeIs) ? rotulo : $"{rotulo} ({p.UnidadeIs.Trim()})";
+        }
+
         private static string Numero(double? valor) => valor.HasValue ? valor.Value.Formatar() : null;
+
+        /// <summary>
+        /// Alíquota por unidade de medida (ad rem): um valor em reais, sem o símbolo de percentual, com até 4 casas.
+        /// </summary>
+        private static string Reais(double? valor) => valor.HasValue ? "R$ " + valor.Value.ToString("#,0.00##", Formatador.Cultura) : null;
+
+        /// <summary>
+        /// Bases da tributação monofásica: valor na modalidade ad valorem, quantidade na ad rem (NT 2026.010, item 4.4).
+        /// </summary>
+        private static CelulaPares AdicionarBasesMonofasicas(ProdutoViewModel p, CelulaPares celula)
+        {
+            // As parcelas UF e município do IBS têm a mesma base, impressa uma única vez.
+            foreach (var t in p.TributacaoMonofasica.Where(x => x.Ente != "MUN"))
+            {
+                if (t.PorUnidade)
+                    celula.AdicionarLinha("QTD " + t.Tributo, t.Base?.Formatar(Formatador.FormatoNumero));
+                else
+                    celula.AdicionarLinha(t.Tributo, Numero(t.Base));
+            }
+
+            return celula;
+        }
+
+        private static CelulaPares AdicionarMonofasia(ProdutoViewModel p, Func<TributacaoMonofasicaViewModel, string> valor, CelulaPares celula)
+        {
+            foreach (var t in p.TributacaoMonofasica)
+                celula.AdicionarLinha(t.Ente == null ? t.Tributo : $"{t.Tributo} {t.Ente}", valor(t));
+
+            return celula;
+        }
 
         private static string Percentual(double? valor) => valor.HasValue ? valor.Value.Formatar() + "%" : null;
 
